@@ -1,0 +1,96 @@
+
+
+import React, { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+
+const PlanDays = () => {
+  const { planId } = useParams();
+  const navigate = useNavigate();
+
+  const [plan, setPlan] = useState(null);
+  const [allowedDays, setAllowedDays] = useState(0);
+  const [completedDays, setCompletedDays] = useState([]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const resPlan = await fetch(`http://localhost:5000/admin/plans/id/${planId}`);
+        if (!resPlan.ok) { navigate("/plans"); return; }
+        const planData = await resPlan.json();
+        setPlan(planData);
+
+        const resUser = await fetch("http://localhost:5000/user/me", { credentials: "include" });
+        const user = await resUser.json();
+        if (!user.isPaid) { navigate(`/buy/${planId}`); return; }
+
+    
+
+let allowed = 1;
+
+if (user.subscriptionStart) {
+  const start = new Date(user.subscriptionStart);
+  const today = new Date();
+
+  start.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+
+  const diffDays = Math.floor((today - start) / (1000 * 60 * 60 * 24));
+
+  allowed = diffDays + 1;
+}
+
+
+
+        allowed = Math.min(allowed, planData.days.length);
+        setAllowedDays(allowed);
+
+        const resCompleted = await fetch(
+          `http://localhost:5000/user/allDayStatus?planId=${planId}`,
+          { credentials: "include" }
+        );
+        const completedData = await resCompleted.json();
+        setCompletedDays(completedData.completedDays || []);
+
+      } catch (err) {
+        console.error(err);
+        navigate("/plans");
+      }
+    };
+
+    fetchData();
+  }, [planId, navigate]);
+
+  if (!plan) return <div className="text-white p-10">Loading...</div>;
+
+  return (
+    <div className="bg-gray-900 min-h-screen text-white p-6">
+      <h1 className="text-3xl font-bold text-center mb-6">{plan.title}</h1>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {plan.days.map((day, index) => {
+          const dayNumber  = index + 1;
+          const locked     = dayNumber > allowedDays;
+          const isCompleted = completedDays.includes(dayNumber);
+
+          return (
+            <div
+              key={dayNumber}
+              onClick={() => !locked && navigate(`/day/${dayNumber}?plan=${planId}`)}
+              className={`h-24 flex items-center justify-center rounded-xl font-bold cursor-pointer
+                ${locked
+                  ? "bg-gray-700 opacity-60 cursor-not-allowed"
+                  : isCompleted
+                  ? "bg-green-600 hover:bg-green-700"
+                  : "bg-yellow-600 hover:bg-yellow-700"
+                }`}
+            >
+              {locked ? `Day ${dayNumber} 🔒` : isCompleted ? `Day ${dayNumber} ✅` : `Day ${dayNumber}`}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export default PlanDays;
